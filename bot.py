@@ -1,9 +1,18 @@
+
 import os
 from telegram import Update, ReplyKeyboardMarkup
-from telegram.request import HTTPXRequest
-from telegram.ext import Application, CommandHandler, MessageHandler, ContextTypes, filters
+from telegram.ext import (
+    Application,
+    CommandHandler,
+    MessageHandler,
+    ContextTypes,
+    filters,
+)
 
 TOKEN = os.getenv("BOT_TOKEN")
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET")
+PORT = int(os.getenv("PORT", "10000"))
+RENDER_URL = os.getenv("RENDER_EXTERNAL_URL")
 
 keyboard = [
     ["خطرات ویپ و نیکوتین"],
@@ -13,17 +22,24 @@ keyboard = [
     ["🧹 حذف پیام‌های قبلی"]
 ]
 
+
 async def send_tracked(update, context, text, **kwargs):
     msg = await update.effective_message.reply_text(text, **kwargs)
-    context.user_data.setdefault("bot_message_ids", []).append(msg.message_id)
+    context.user_data.setdefault("bot_message_ids", []).append(
+        msg.message_id
+    )
     return msg
+
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     menu = ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
-    await send_tracked(update, context,
+    await send_tracked(
+        update,
+        context,
         "به DOODLINE SUPPORT خوش آمدید 💜",
         reply_markup=menu
     )
+
 
 async def messages(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.message is None or update.message.text is None:
@@ -46,14 +62,17 @@ async def messages(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 print(f"خطای حذف پیام {mid}: {e}")
 
         context.user_data["bot_message_ids"] = []
+
         await send_tracked(
-            update, context,
+            update,
+            context,
             f"حذف‌شده: {deleted}\nناموفق: {failed}",
-            reply_markup=ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
+            reply_markup=ReplyKeyboardMarkup(
+                keyboard,
+                resize_keyboard=True
+            )
         )
         return
-
-
 
     if text == "خطرات ویپ و نیکوتین":
         answer = """ویپ و پاد از محصولات سیگار الکترونیکی هستند.
@@ -86,22 +105,33 @@ async def messages(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await send_tracked(update, context, answer)
 
+
 def main():
     if not TOKEN:
         raise RuntimeError("BOT_TOKEN تنظیم نشده است")
 
-    request = HTTPXRequest(connect_timeout=30, read_timeout=30, write_timeout=30, pool_timeout=30, http_version="1.1")
-    updates_request = HTTPXRequest(
-        connect_timeout=30,
-        read_timeout=60,
-        write_timeout=30,
-        pool_timeout=30,
-        http_version="1.1"
-    )
-    app = Application.builder().token(TOKEN).request(request).get_updates_request(updates_request).build()
+    if not WEBHOOK_SECRET:
+        raise RuntimeError("WEBHOOK_SECRET تنظیم نشده است")
+
+    if not RENDER_URL:
+        raise RuntimeError("RENDER_EXTERNAL_URL تنظیم نشده است")
+
+    app = Application.builder().token(TOKEN).build()
+
     app.add_handler(CommandHandler("start", start))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, messages))
-    app.run_polling(drop_pending_updates=True, bootstrap_retries=-1)
+    app.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, messages)
+    )
+
+    app.run_webhook(
+        listen="0.0.0.0",
+        port=PORT,
+        url_path=WEBHOOK_SECRET,
+        webhook_url=f"{RENDER_URL}/{WEBHOOK_SECRET}",
+        secret_token=WEBHOOK_SECRET,
+        drop_pending_updates=True
+    )
+
 
 if __name__ == "__main__":
     main()
